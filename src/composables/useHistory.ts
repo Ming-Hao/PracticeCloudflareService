@@ -105,38 +105,78 @@ export function createHistoryStore(deps: HistoryDeps = { ...historyDb, fetch: gl
   }
 
   /**
-   * Finds the identity `password` unlocks, or null if it unlocks none (wrong password).
+   * Every identity `password` unlocks, in storage order. Empty means the password is wrong.
    * Costs one PBKDF2 derivation per stored identity — normally one or two, as opposed to
    * one per saved record, which is what trying to decrypt every record would cost.
+   *
+   * It does not stop at the first match, because a client that raced two saves under the
+   * same new password (see `withIdentityLock`) has two identities for one password, each
+   * with its own salt and so its own key. Stopping early would leave whatever was saved
+   * under the others permanently undecryptable — and unrecoverable, since the password is
+   * never stored, so nothing can merge them after the fact.
    */
-  async function findIdentity(password: string): Promise<UnlockedIdentity | null> {
-    if (password === currentIdentity.value && currentIdentityId && currentKey) {
-      return { id: currentIdentityId, key: currentKey }
-    }
+  async function findIdentities(password: string): Promise<UnlockedIdentity[]> {
+    const matches: UnlockedIdentity[] = []
     for (const identity of await deps.getAllIdentities()) {
       const key = await deriveKey(password, identity.salt, identity.iterations)
       const verified = await decrypt<string>(identity.verifier.iv, identity.verifier.ciphertext, key)
       if (verified === VERIFIER_PLAINTEXT) {
-        return { id: identity.id, key }
+        matches.push({ id: identity.id, key })
       }
     }
-    return null
+    return matches
   }
 
-  /** Resolves `password` to its identity, creating one the first time that password is used. */
-  async function unlockIdentity(password: string): Promise<UnlockedIdentity> {
-    const existing = await findIdentity(password)
-    if (existing) {
-      return existing
+  // Serialises identity creation per password. `unlockIdentity` reads the identity store and
+  // then writes to it with a PBKDF2 derivation in between — hundreds of milliseconds during
+  // which a second call sees no identity and creates a duplicate. IndexedDB cannot close that
+  // gap: `withDb` opens a fresh transaction per call, and even one readwrite transaction would
+  // auto-commit across the await on `deriveKey`.
+  //
+  // Being in memory, this only covers one store instance — two tabs can still produce a
+  // duplicate. That is survivable only because `findIdentities` reads across duplicates.
+  // Covering tabs too would mean `navigator.locks`, which cannot take the password as its lock
+  // name (`navigator.locks.query()` is readable by any same-origin script); a constant name
+  // would do, since serialising all identity creation costs nothing at this write volume.
+  const identityInFlight = new Map<string, Promise<UnlockedIdentity>>()
+
+  function withIdentityLock(
+    password: string,
+    resolveIdentity: () => Promise<UnlockedIdentity>,
+  ): Promise<UnlockedIdentity> {
+    const pending = identityInFlight.get(password)
+    if (pending) {
+      return pending
     }
-    const salt = crypto.getRandomValues(new Uint8Array(SALT_LENGTH))
-    const key = await deriveKey(password, salt, PBKDF2_ITERATIONS)
-    // Stored per identity rather than read from the constant at decryption time, so that
-    // raising PBKDF2_ITERATIONS later leaves existing identities derivable.
-    const verifier = await encrypt(VERIFIER_PLAINTEXT, key)
-    const id = crypto.randomUUID()
-    await deps.putIdentity({ id, salt, iterations: PBKDF2_ITERATIONS, verifier })
-    return { id, key }
+    // Dropped on settle, so the map never holds a password beyond the save it serialises.
+    const run = resolveIdentity().finally(() => identityInFlight.delete(password))
+    identityInFlight.set(password, run)
+    return run
+  }
+
+  /**
+   * Resolves `password` to the identity to write under, creating one the first time that
+   * password is used. When duplicates exist, which one it picks does not matter — reads
+   * cover them all — only that no further duplicate is created.
+   */
+  function unlockIdentity(password: string): Promise<UnlockedIdentity> {
+    if (password === currentIdentity.value && currentIdentityId && currentKey) {
+      return Promise.resolve({ id: currentIdentityId, key: currentKey })
+    }
+    return withIdentityLock(password, async () => {
+      const [existing] = await findIdentities(password)
+      if (existing) {
+        return existing
+      }
+      const salt = crypto.getRandomValues(new Uint8Array(SALT_LENGTH))
+      const key = await deriveKey(password, salt, PBKDF2_ITERATIONS)
+      // Stored per identity rather than read from the constant at decryption time, so that
+      // raising PBKDF2_ITERATIONS later leaves existing identities derivable.
+      const verifier = await encrypt(VERIFIER_PLAINTEXT, key)
+      const id = crypto.randomUUID()
+      await deps.putIdentity({ id, salt, iterations: PBKDF2_ITERATIONS, verifier })
+      return { id, key }
+    })
   }
 
   function setCurrentIdentity(password: string, identity: UnlockedIdentity): void {
@@ -193,26 +233,31 @@ export function createHistoryStore(deps: HistoryDeps = { ...historyDb, fetch: gl
   }
 
   /**
-   * Unlocks the identity `password` belongs to and loads its records.
+   * Unlocks every identity `password` belongs to and loads their records.
    * Returns false only when no identity matches, i.e. the password is wrong. An identity
    * holding no records still returns true: the password was right and the drawer should
    * say the identity is empty, not that the password matched nothing.
    */
   async function loadFromLocal(password: string): Promise<boolean> {
-    const identity = await findIdentity(password)
-    if (!identity) {
+    // Always a full scan, never the current-identity shortcut `unlockIdentity` takes: that
+    // shortcut knows one identity, and this has to see every identity the password unlocks.
+    const identities = await findIdentities(password)
+    const [canonical] = identities
+    if (!canonical) {
       return false
     }
+    const keysById = new Map(identities.map((identity) => [identity.id, identity.key]))
     const records = await deps.getAllRecords()
     const decrypted: SavedEntry[] = []
     for (const record of records) {
-      if (record.identityId !== identity.id) continue
-      const entry = await decrypt<HistoryEntry>(record.iv, record.ciphertext, identity.key)
+      const key = keysById.get(record.identityId)
+      if (!key) continue
+      const entry = await decrypt<HistoryEntry>(record.iv, record.ciphertext, key)
       if (entry) {
         decrypted.push({ ...entry, recordId: record.id })
       }
     }
-    setCurrentIdentity(password, identity)
+    setCurrentIdentity(password, canonical)
     savedList.value = decrypted
     return true
   }

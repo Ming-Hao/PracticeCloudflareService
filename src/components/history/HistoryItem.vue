@@ -26,6 +26,18 @@ type DialogKind =
   | 'confirm-discard-old'
 
 const activeDialog = ref<DialogKind>('none')
+// Saving closes the dialog first and only then awaits saveToLocal, which spends hundreds of
+// milliseconds in PBKDF2 — long enough for the button to look untouched and be pressed again.
+// Correctness against a second save does not rest on this; useHistory serialises identity
+// creation itself, and this item is not the only way to start one. It is here so the wait
+// is visible.
+const saving = ref(false)
+// Only the password paths wait long enough to read this — saving to the already-unlocked
+// identity skips PBKDF2 entirely and is over in milliseconds.
+const saveLabel = computed(() => {
+  if (saving.value) return 'Saving…'
+  return props.kind === 'session' ? 'Save' : 'Save as…'
+})
 const passwordMode = ref<'save-new' | 'save-as'>('save-new')
 const pendingOldRecordId = ref<string | null>(null)
 
@@ -54,10 +66,13 @@ function onSaveClick() {
 
 async function onSaveToCurrentIdentity() {
   closeDialog()
+  saving.value = true
   try {
     await saveToLocal(props.entry)
   } catch (err) {
     errorMessage.value = err instanceof Error ? err.message : 'Failed to save'
+  } finally {
+    saving.value = false
   }
 }
 
@@ -69,6 +84,7 @@ function onChooseSaveAs() {
 async function onPasswordSubmit(password: string) {
   const previousRecordId = isSaved(props.entry) ? props.entry.recordId : undefined
   closeDialog()
+  saving.value = true
   try {
     const result = await saveToLocal(props.entry, { password, previousRecordId })
     if (result.previousRecordId) {
@@ -77,6 +93,8 @@ async function onPasswordSubmit(password: string) {
     }
   } catch (err) {
     errorMessage.value = err instanceof Error ? err.message : 'Failed to save'
+  } finally {
+    saving.value = false
   }
 }
 
@@ -176,7 +194,7 @@ async function copyShortUrl() {
       <span class="history-item-target">{{ entry.target_url }}</span>
     </div>
     <div class="history-item-actions">
-      <button type="button" class="btn-secondary" @click="onSaveClick">
+      <button type="button" class="btn-secondary" :disabled="saving" @click="onSaveClick">
         <svg
           class="btn-icon"
           viewBox="0 0 24 24"
@@ -190,7 +208,7 @@ async function copyShortUrl() {
           <polyline points="17 21 17 13 7 13 7 21"></polyline>
           <polyline points="7 3 7 8 15 8"></polyline>
         </svg>
-        {{ kind === 'session' ? 'Save' : 'Save as…' }}
+        {{ saveLabel }}
       </button>
       <button type="button" class="btn-secondary btn-danger" @click="onDeleteClick">
         <svg

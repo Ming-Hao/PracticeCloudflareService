@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Saving under the same new password twice at once no longer creates two identities
+  for it. The lookup and the write are separate IndexedDB transactions with a PBKDF2
+  derivation between them, so a second save starting inside that window found no
+  identity and made its own. Identity creation is now serialised per password.
+- Unlocking now reads records from every identity a password opens, not only the
+  first. Records saved under a duplicate identity were undecryptable with the correct
+  password, and nothing could merge the two, since the password is never stored.
+- Saving from a history item disables its save button and shows "Saving…" until the
+  write finishes.
 - `GET /:code`'s background click count now filters on `deleted_at IS NULL`, the
   same condition its lookup already used. The two are separate statements with no
   transaction around them, so a `DELETE` arriving between them left the counter

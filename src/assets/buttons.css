@@ -41,20 +41,26 @@
   transition: background-color 0.15s, border-color 0.15s;
 }
 
-.btn-secondary:hover {
+.btn-secondary:hover:not(:disabled) {
   background: var(--color-background-mute);
 }
 
-.btn-secondary:hover .btn-icon {
+.btn-secondary:hover:not(:disabled) .btn-icon {
   color: var(--color-accent);
 }
 
-.btn-secondary.btn-danger:hover {
+/* Dimmed with a token rather than `opacity`, which base.css reserves for transitions. */
+.btn-secondary:disabled {
+  cursor: not-allowed;
+  color: var(--color-text-muted);
+}
+
+.btn-secondary.btn-danger:hover:not(:disabled) {
   background: var(--color-danger-wash);
   border-color: var(--color-danger-wash-border);
 }
 
-.btn-secondary.btn-danger:hover .btn-icon {
+.btn-secondary.btn-danger:hover:not(:disabled) .btn-icon {
   color: var(--color-danger);
 }
 

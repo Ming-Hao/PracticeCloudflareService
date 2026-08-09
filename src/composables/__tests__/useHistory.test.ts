@@ -48,6 +48,25 @@ async function identityFor(identities: IdentityRecord[], password: string): Prom
   return { id, key }
 }
 
+/**
+ * Appends a second identity for a password that already has one, which `identityFor`
+ * deliberately cannot do. Seeds the state a pre-fix client could reach by saving under
+ * the same new password twice concurrently.
+ */
+async function seedDuplicateIdentity(identities: IdentityRecord[], password: string): Promise<SeededIdentity> {
+  const id = crypto.randomUUID()
+  const salt = crypto.getRandomValues(new Uint8Array(SALT_LENGTH))
+  const key = await deriveKey(password, salt, PBKDF2_ITERATIONS)
+  identities.push({ id, salt, iterations: PBKDF2_ITERATIONS, verifier: await encrypt(VERIFIER_PLAINTEXT, key) })
+  return { id, key }
+}
+
+/** Encrypts `entry` under an already-seeded identity, bypassing the password lookup. */
+async function encryptEntryUnder(entry: HistoryEntry, identity: SeededIdentity): Promise<EncryptedRecord> {
+  const { iv, ciphertext } = await encrypt(entry, identity.key)
+  return { id: crypto.randomUUID(), version: RECORD_VERSION, identityId: identity.id, iv, ciphertext }
+}
+
 /** Builds an encrypted record the way saveToLocal would, for seeding loadFromLocal tests. */
 async function encryptEntryForTest(
   entry: HistoryEntry,
@@ -120,6 +139,22 @@ test('saveToLocal: reusing a password reuses its identity instead of creating a 
   assert.equal(identities.length, 2)
 })
 
+// Two saves under the same new password overlap easily: the dialog closes before saveToLocal
+// resolves, and PBKDF2 keeps the gap between the identity lookup and its write open for
+// hundreds of milliseconds. Two identities for one password strands whichever records land
+// under the second (see the loadFromLocal test below).
+test('saveToLocal: concurrent saves under one new password create a single identity', async () => {
+  const { store, records, identities } = createStore()
+
+  await Promise.all([
+    store.saveToLocal(makeEntry('AAAAAA'), { password: 'pw1' }),
+    store.saveToLocal(makeEntry('BBBBBB'), { password: 'pw1' }),
+  ])
+
+  assert.equal(identities.length, 1)
+  assert.deepEqual([...new Set(records.map((r) => r.identityId))], [identities[0]?.id])
+})
+
 test('saveToLocal: records are tagged with the identity of the password they were saved under', async () => {
   const { store, records, identities } = createStore()
   await store.saveToLocal(makeEntry('AAAAAA'), { password: 'pw1' })
@@ -177,6 +212,24 @@ test('loadFromLocal: only returns records belonging to the identity the password
   assert.equal(success, true)
   assert.equal(store.currentIdentity.value, 'pw1')
   assert.deepEqual(shortCodesOf(store.savedList.value), ['AAAAAA'])
+})
+
+// Duplicate identities already on a user's device cannot be undone: the password is never
+// stored, so there is nothing to merge them with. Reading across every identity the password
+// unlocks is what keeps those records reachable, and each needs its own key — same password,
+// different salt, different key.
+test('loadFromLocal: returns records from every identity the password unlocks, not just the first', async () => {
+  const { store, records, identities } = createStore()
+  const first = await seedDuplicateIdentity(identities, 'pw1')
+  const second = await seedDuplicateIdentity(identities, 'pw1')
+  records.push(await encryptEntryUnder(makeEntry('AAAAAA'), first))
+  records.push(await encryptEntryUnder(makeEntry('BBBBBB'), second))
+  records.push(await encryptEntryForTest(makeEntry('CCCCCC'), 'pw2', identities))
+
+  const success = await store.loadFromLocal('pw1')
+
+  assert.equal(success, true)
+  assert.deepEqual(shortCodesOf(store.savedList.value), ['AAAAAA', 'BBBBBB'])
 })
 
 test('loadFromLocal: a password matching no identity returns false and leaves state untouched', async () => {
