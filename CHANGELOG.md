@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.7] - 2026-08-09
+
 ### Fixed
 
 - Saving under the same new password twice at once no longer creates two identities
@@ -415,7 +417,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Public domain LICENSE file.
 - `.gitignore` excludes the `.agent_plans` directory.
 
-[Unreleased]: https://github.com/Ming-Hao/PracticeCloudflareService/compare/v1.7.5...HEAD
+[Unreleased]: https://github.com/Ming-Hao/PracticeCloudflareService/compare/v1.7.7...HEAD
+[1.7.7]: https://github.com/Ming-Hao/PracticeCloudflareService/compare/v1.7.5...v1.7.7
 [1.7.5]: https://github.com/Ming-Hao/PracticeCloudflareService/compare/v1.7.4...v1.7.5
 [1.7.4]: https://github.com/Ming-Hao/PracticeCloudflareService/compare/v1.7.3...v1.7.4
 [1.7.3]: https://github.com/Ming-Hao/PracticeCloudflareService/compare/v1.7.2...v1.7.3
