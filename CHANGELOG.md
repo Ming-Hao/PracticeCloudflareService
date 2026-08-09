@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `GET /:code`'s background click count now filters on `deleted_at IS NULL`, the
+  same condition its lookup already used. The two are separate statements with no
+  transaction around them, so a `DELETE` arriving between them left the counter
+  crediting a click to a row that had stopped answering lookups.
+
 ## [1.7.5] - 2026-08-09
 
 ### Changed

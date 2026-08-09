@@ -32,6 +32,39 @@ async function getLink(db: D1Database, short_code: string) {
   return (await db.prepare('SELECT * FROM links WHERE short_code = ?').bind(short_code).first<LinkRow>())!
 }
 
+/**
+ * Wraps `db` so that `short_code` is soft-deleted in the window between GET's lookup and its
+ * deferred click count. The seam has to sit here rather than in the test context: `waitUntil`
+ * receives a promise the handler has already started, so by the time `_settle()` can be called
+ * the UPDATE is in flight and nothing can be interleaved ahead of it.
+ *
+ * Only `prepare` → `bind` → `run`/`first` are implemented, which is all onRequestGet uses.
+ * Delegating any other way would mean reconstructing the D1 classes miniflare returns —
+ * spreading them copies no methods, since theirs live on the prototype.
+ */
+function softDeleteBeforeClickCount(db: D1Database, short_code: string): D1Database {
+  return {
+    prepare(sql: string) {
+      const stmt = db.prepare(sql)
+      if (!sql.startsWith('UPDATE links SET clicks')) return stmt
+      return {
+        bind: (...values: unknown[]) => {
+          const bound = stmt.bind(...values)
+          return {
+            run: async () => {
+              await db
+                .prepare('UPDATE links SET deleted_at = ? WHERE short_code = ?')
+                .bind('2026-01-01T00:00:00.000Z', short_code)
+                .run()
+              return bound.run()
+            },
+          } as unknown as D1PreparedStatement
+        },
+      } as unknown as D1PreparedStatement
+    },
+  } as unknown as D1Database
+}
+
 test('GET /:code — existing short code redirects with 302 to target_url', async () => {
   await withTestDb(async (db) => {
     await insertLink(db, { short_code: 'AAAAAA', target_url: 'https://example.com/page' })
@@ -92,6 +125,24 @@ test('GET /:code — a 404 on a soft-deleted link does not increment clicks', as
 
     assert.equal(res.status, 404)
     const link = await getLink(db, 'AAAAAA')
+    assert.equal(link.clicks, 0)
+  })
+})
+
+// The lookup and the click count are separate statements, so a DELETE can land between them.
+// The redirect is already out by then and stays correct — what must not happen is the counter
+// crediting a click to a row that no longer answers lookups.
+test('GET /:code — a link soft-deleted after the lookup is not counted', async () => {
+  await withTestDb(async (db) => {
+    await insertLink(db, { short_code: 'AAAAAA' })
+
+    const ctx = createContext({ db: softDeleteBeforeClickCount(db, 'AAAAAA'), params: { code: 'AAAAAA' } })
+    const res = await onRequestGet(ctx)
+    await ctx._settle()
+
+    assert.equal(res.status, 302)
+    const link = await getLink(db, 'AAAAAA')
+    assert.notEqual(link.deleted_at, null)
     assert.equal(link.clicks, 0)
   })
 })

@@ -123,9 +123,14 @@ export async function onRequestGet(
     // Counting a click must not delay the redirect, so it runs after the response is sent.
     // Its own failure is not caught here: waitUntil resolves after this handler returns, so a
     // rejection cannot change the response that already went out.
+    //
+    // `deleted_at IS NULL` does not repeat the lookup above — the two are separate statements
+    // with no transaction around them, so a DELETE can land in between. Without it the counter
+    // credits a click to a row that has stopped answering lookups. The redirect already went
+    // out and stays correct; only the count is retracted.
     context.waitUntil(
       env.DB.prepare(
-        "UPDATE links SET clicks = clicks + 1 WHERE short_code = ?"
+        "UPDATE links SET clicks = clicks + 1 WHERE short_code = ? AND deleted_at IS NULL"
       ).bind(code).run()
     );
     // Built by hand rather than with Response.redirect(), whose headers are immutable — which
