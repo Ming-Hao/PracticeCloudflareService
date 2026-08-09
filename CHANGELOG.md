@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `scripts/preview-error-pages.ts` resolves its output directory with
+  `fileURLToPath` rather than `URL.pathname`, which left the path
+  percent-encoded. A checkout under a directory with a space in its name wrote
+  the mockups into a literal `%20` folder instead.
+
 ## [1.7.4] - 2026-08-08
 
 ### Fixed

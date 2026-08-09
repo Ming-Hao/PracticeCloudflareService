@@ -19,13 +19,19 @@
 
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline/promises'
+import { fileURLToPath } from 'node:url'
 import { onRequestGet } from '../functions/[code].ts'
 
 const args = process.argv.slice(2)
 const force = args.includes('--force') || args.includes('-f')
 const tag = args.find((arg) => !arg.startsWith('-'))
 const suffix = tag ? `.${tag}` : ''
-const outDir = new URL('../mockups/', import.meta.url).pathname
+// `new URL()` resolves to the Workers URL here (worker-configuration.d.ts), and node:fs only
+// accepts the node:url one — so the object cannot be handed to mkdirSync below, even though
+// plain Node would take it. Its href can cross, the same way helpers.ts reads schema.sql.
+// `.pathname` would also cross but leaves the path percent-encoded, turning a checkout under
+// a directory with a space in its name into a literal `%20`.
+const outDir = fileURLToPath(new URL('../mockups/', import.meta.url).href)
 
 if (args.includes('--help') || args.includes('-h')) {
   console.log();
