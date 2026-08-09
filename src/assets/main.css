@@ -9,7 +9,10 @@
 
   /* Keeps the footer at the bottom of the viewport on short pages. Only direct
      children take part: App.vue wraps the page in one .page-content item so that
-     nothing laid out with `margin: 0 auto` becomes a flex item. */
+     nothing laid out with `margin: 0 auto` becomes a flex item. Promote one and
+     its cross-axis auto margin cancels `align-items: stretch` — the block shrinks
+     to its content width, and the rule that sets its `max-width` says nothing
+     about why it stopped applying. */
   min-height: 100vh;
   display: flex;
   flex-direction: column;

@@ -22,6 +22,8 @@ const commitUrl = `${REPO_URL}/commit/${commit}`
           GitHub
         </a>
 
+        <!-- v-if, not a fallback string: an empty commit would link to /commit/ and
+             render a bare `#`. Dropping the whole segment is the intended empty state. -->
         <a
           v-if="commit"
           class="hash"
