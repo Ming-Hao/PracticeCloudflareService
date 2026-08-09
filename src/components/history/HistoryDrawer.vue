@@ -294,6 +294,8 @@ async function onConfirmClearAll() {
   color: var(--color-text-muted);
 }
 
+/* Two backgrounds: clearError renders outside .history-section on soft, loadError inside
+   .history-section--saved on mute. Measure against mute, the lighter of the two. */
 .history-item-error {
   margin: 0;
   font-size: 0.85rem;

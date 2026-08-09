@@ -27,8 +27,10 @@
     // Rejects syntax type stripping cannot erase (enum, parameter properties, namespace).
     "erasableSyntaxOnly": true,
 
-    // noUncheckedIndexedAccess is intentionally NOT enabled here, unlike tsconfig.app.json —
-    // see the Gotchas entry in CLAUDE.md.
+    // noUncheckedIndexedAccess is intentionally NOT enabled here, unlike tsconfig.app.json
+    // and tsconfig.test.json. shorten.ts indexes into CODE_ALPHABET and into arrays whose
+    // length a regex or an early return has already established, so the flag buys nothing
+    // here and costs a run of `!` assertions on code that is already guarded.
     "noEmit": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.functions.tsbuildinfo"
   }

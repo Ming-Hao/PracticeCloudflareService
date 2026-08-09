@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `CLAUDE.md` no longer restates what the code already says. Every constraint it
+  dropped now sits as a comment on the line it binds — the `delete_token` typeof
+  guard's position, the URL validation chain, which background a colour is
+  measured against — so the document states the contract and the file explains
+  itself. What stayed is what has no home in any single file: the rules that
+  bind a file nobody has written yet.
+
 ### Fixed
 
 - `scripts/preview-error-pages.ts` resolves its output directory with

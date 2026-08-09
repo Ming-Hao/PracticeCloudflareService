@@ -108,8 +108,9 @@ export async function onRequestPost(
     return Response.json({ error: "Invalid request body" }, { status: 400 });
   }
 
+  // The checks below parse rather than prefix-match: `url.startsWith('http')` was tried first
+  // and let mismatched protocols and embedded whitespace through.
   try {
-    // Basic check: is this a valid http/https URL
     // Reject non-strings explicitly rather than relying on `new URL(123)` happening to throw
     if (typeof url !== "string") {
       return Response.json({ error: "Please provide a valid URL starting with http:// or https://" }, { status: 400 });
@@ -142,6 +143,7 @@ export async function onRequestPost(
     // straight into GET /:code's Location header, and from there into logs and browser history.
     // The host-based checks below only see parsedUrl.hostname, so the userinfo is invisible to
     // them; https://trusted.example@evil.example is the classic @-confusion phishing form.
+    // Only userinfo is rejected — an `@` in the path is legal and stays accepted.
     if (parsedUrl.username || parsedUrl.password) {
       return Response.json({ error: "URL must not contain a username or password" }, { status: 400 });
     }

@@ -31,8 +31,9 @@ export async function createTestDb(): Promise<{ db: D1Database; dispose: () => P
     d1Databases: { DB: ':memory:' },
   })
   // miniflare types D1 via @cloudflare/workers-types, which this project does not install —
-  // that import resolves to `any` under skipLibCheck, and without this the `any` would spread
-  // through withTestDb into every db.prepare() call in the tests, switching their checking off.
+  // `wrangler types` supersedes it. That import resolves to `any` under skipLibCheck, and
+  // without this the `any` would spread through withTestDb into every db.prepare() call in the
+  // tests, switching their checking off.
   const db = (await mf.getD1Database('DB')) as unknown as D1Database
   await db.exec(flattenSchema(SCHEMA))
   return { db, dispose: () => mf.dispose() }

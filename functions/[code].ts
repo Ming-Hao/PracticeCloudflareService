@@ -203,6 +203,8 @@ export async function onRequestDelete(
     // and carries no NOT NULL constraint, so rows predating it hold NULL, which `!==` reads as null
     // and a request body of `{"delete_token": null}` matches — deleting someone else's link without
     // the token. Both sides have to be a string before comparing them means anything.
+    // Keep this on the same `if` as the comparison rather than above the `!link` check —
+    // hoisting it turns an unknown code with a non-string token into a 403 instead of a 404.
     if (typeof deleteToken !== "string" || link.delete_token !== deleteToken) {
       return Response.json({ error: "Delete token mismatch" }, { status: 403 });
     }
