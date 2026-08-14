@@ -9,10 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- CI runs [OSV-Scanner](https://github.com/google/osv-scanner-action) on every push to
-  `main` and every pull request. It matches the versions in `package-lock.json` against
-  the [OSV vulnerability database](https://osv.dev), and reports findings to
-  Security > Code scanning without failing the build.
+- CI runs [OSV-Scanner](https://github.com/google/osv-scanner-action) whenever
+  `package-lock.json` changes, on `main` and on pull requests. It matches the versions in
+  that file against the [OSV vulnerability database](https://osv.dev), and reports
+  findings to Security > Code scanning without failing the build.
 
 ## [1.7.7] - 2026-08-09
 

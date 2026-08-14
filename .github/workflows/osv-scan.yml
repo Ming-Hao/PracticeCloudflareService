@@ -1,0 +1,38 @@
+name: OSV Scan
+
+# Only runs when package-lock.json actually changes. Nothing else in the repo feeds
+# OSV-Scanner, so a source-only push has nothing new to match against the database.
+# Version bumps touch the lock file as well, which keeps the re-scan cadence tight
+# enough that a newly published advisory surfaces within days — the longest gap in
+# this repo's history is 4 days. That is why there is no schedule: trigger here.
+on:
+    push:
+        branches: [ main ]
+        paths: [ 'package-lock.json' ]
+    pull_request:
+        paths: [ 'package-lock.json' ]
+    workflow_dispatch:
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+jobs:
+    # Reports only — fail-on-vuln is off, so a known advisory never blocks a merge.
+    # Findings land in Security > Code Scanning through the SARIF upload, and that
+    # is the only place they appear: this job's green check says nothing about them.
+    # Calls the reusable workflow rather than the osv-scanner-action underneath it,
+    # because that action's own action.yml says its behaviour can change across
+    # minor versions. All three permissions are required by the callee, and the
+    # workflow-level block above grants only contents: read.
+    osv-scan:
+        permissions:
+            actions: read
+            contents: read
+            security-events: write
+        uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.5.0
+        with:
+            fail-on-vuln: false
